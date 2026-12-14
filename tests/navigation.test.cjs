@@ -22,6 +22,9 @@ const html = `<!doctype html><html><head>
     </div>
     <a href="/next" wire:navigate>Next</a>
     <a href="/plain">Plain</a>
+    <form id="switch" action="/switch" method="post">
+        <button type="submit" name="company" value="2">Switch</button>
+    </form>
 </body></html>`;
 
 async function openPanel(t, navigate) {
@@ -37,7 +40,7 @@ async function openPanel(t, navigate) {
         if (url.pathname === '/nloading.js') {
             return route.fulfill({ path: path.resolve(__dirname, '../resources/js/nloading.js') });
         }
-        if (['/next', '/update'].includes(url.pathname)) return navigate(route);
+        if (['/next', '/update', '/switch'].includes(url.pathname)) return navigate(route);
         if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
         return route.abort();
     });
@@ -45,6 +48,59 @@ async function openPanel(t, navigate) {
     await page.waitForFunction(() => window.Livewire && document.querySelector('#nloading-overlay').dataset.nloadingInitialized);
     return page;
 }
+
+test('a native POST shows the overlay while the destination is pending', async t => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const page = await openPanel(t, async route => {
+        await pending;
+        await route.fulfill({ contentType: 'text/html', body: html });
+    });
+    // Playwright waits for navigation before evaluating locators in the next page.
+    // Sample the outgoing document before releasing the POST response.
+    let visibleDuringPost;
+    await page.exposeFunction('reportVisibility', visible => {
+        visibleDuringPost = visible;
+        release();
+    });
+    await page.evaluate(() => document.addEventListener('submit', () => {
+        setTimeout(() => {
+            const overlay = document.getElementById('nloading-overlay');
+            window.reportVisibility(overlay.getAttribute('aria-hidden') === 'false' && overlay.getClientRects().length > 0);
+        }, 250);
+    }, { once: true }));
+    const submitted = page.waitForRequest('**/switch');
+    await page.getByText('Switch').click();
+    const request = await submitted;
+    assert.equal(request.method(), 'POST');
+    assert.equal(request.postData(), 'company=2');
+    assert.equal(visibleDuringPost, true);
+    await page.waitForURL('**/switch');
+    await page.locator('#nloading-overlay').waitFor({ state: 'hidden' });
+});
+
+test('a submit cancelled by a later handler leaves the overlay hidden', async t => {
+    const page = await openPanel(t, route => route.abort());
+    await page.evaluate(() => window.addEventListener('submit', event => event.preventDefault()));
+    await page.getByText('Switch').click();
+    await page.waitForTimeout(200);
+    assert.equal(page.url(), 'https://panel.test/');
+    assert.equal(await page.locator('#nloading-overlay').isVisible(), false);
+});
+
+test('a submitter targeting another frame leaves the current panel usable', async t => {
+    const page = await openPanel(t, route => route.fulfill({ contentType: 'text/html', body: 'Done' }));
+    await page.evaluate(() => {
+        const frame = document.createElement('iframe');
+        frame.name = 'other';
+        document.body.append(frame);
+        document.querySelector('#switch button').formTarget = 'other';
+    });
+    await page.getByText('Switch').click();
+    await page.frameLocator('iframe').getByText('Done').waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#nloading-overlay').isVisible(), false);
+});
 
 test('a cancelled SPA visit and a prevented native link leave the panel usable', async t => {
     const page = await openPanel(t, route => route.fulfill({ contentType: 'text/html', body: html }));

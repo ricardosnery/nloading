@@ -65,7 +65,9 @@ return [
 ];
 ```
 
-Navigation and Livewire commits can be enabled independently. Livewire actions listed in `exclude_actions` are ignored. Polling components are ignored by default; set `livewire.ignore_polling` to `false` to include them. Concurrent Livewire requests are counted, and requests completed before the configured delay do not show the overlay.
+Navigation and Livewire updates can be enabled independently. Navigation includes native forms that submit to the same origin in the current tab. Use `requestSubmit()` for programmatic submissions so the browser fires the `submit` event.
+
+Livewire actions listed in `exclude_actions` are ignored. Polling components are ignored by default. Set `livewire.ignore_polling` to `false` to include them. Concurrent Livewire requests are counted, and requests completed before the configured delay do not show the overlay.
 
 Every option can also be set with an environment variable prefixed by `NLOADING_`:
 

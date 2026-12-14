@@ -86,6 +86,24 @@
                 observer.observe({ type: 'resource' });
             }
 
+            document.addEventListener('submit', event => {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+
+                // Wait for Livewire and other submit handlers to cancel the native navigation.
+                window.setTimeout(() => {
+                    if (event.defaultPrevented || !form.isConnected) return;
+
+                    const attribute = name => event.submitter?.getAttribute('form' + name) ?? form.getAttribute(name);
+                    const target = attribute('target') ?? document.querySelector('base[target]')?.target;
+                    if (target && target.toLowerCase() !== '_self') return;
+                    if (attribute('method')?.toLowerCase() === 'dialog') return;
+
+                    const destination = new URL(attribute('action') || window.location.href, document.baseURI);
+                    if (destination.origin === window.location.origin) startNavigation(destination);
+                }, 0);
+            });
+
             document.addEventListener('click', event => {
                 const link = event.target.closest('a[href]');
                 if (!link || event.defaultPrevented || event.button !== 0 || link.target || link.hasAttribute('download')) return;

@@ -2,6 +2,11 @@
 
 All notable changes to `ricardosnery/nloading` are documented here.
 
+## 0.1.3 - 2026-12-14
+
+- Show the overlay during same-origin native form submissions in the current tab.
+- Ignore cancelled submissions, dialog forms and submissions targeting other windows or frames.
+
 ## 0.1.2 - 2026-12-14
 
 - Show the overlay while Livewire loads the destination, including programmatic navigation.
