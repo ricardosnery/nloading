@@ -2,7 +2,17 @@
 
 All notable changes to `ricardosnery/nloading` are documented here.
 
-## 0.1.0 - Unreleased
+## 0.1.2 - 2026-12-14
+
+- Show the overlay while Livewire loads the destination, including programmatic navigation.
+- Skip cancelled visits and same-page links. Release the overlay on failed navigation.
+- Track Livewire 4 messages through completion, including failed and cancelled requests.
+
+## 0.1.1
+
+- Support Laravel 13.
+
+## 0.1.0
 
 - Add a configurable loading overlay for Filament v5 panels.
 - Support Filament page navigation and selected Livewire requests.

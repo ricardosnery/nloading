@@ -12,11 +12,10 @@
 
         let activeOperations = 0;
         let showTimer = null;
-        let navigationActive = false;
+        let navigation = null;
 
         const show = () => {
-            if (!config.enabled) return;
-            window.clearTimeout(showTimer);
+            if (showTimer !== null) return;
             showTimer = window.setTimeout(() => {
                 root.style.display = 'flex';
                 root.setAttribute('aria-hidden', 'false');
@@ -24,8 +23,9 @@
         };
 
         const hideIfIdle = () => {
-            if (activeOperations > 0 || navigationActive) return;
+            if (activeOperations > 0 || navigation) return;
             window.clearTimeout(showTimer);
+            showTimer = null;
             root.style.display = 'none';
             root.setAttribute('aria-hidden', 'true');
         };
@@ -41,29 +41,64 @@
         };
 
         if (config.navigation) {
-            document.addEventListener('alpine:navigating', () => {
-                navigationActive = true;
-                show();
-            });
-            document.addEventListener('alpine:navigated', () => {
-                navigationActive = false;
+            let timeout;
+            const finishNavigation = () => {
+                window.clearTimeout(timeout);
+                navigation = null;
                 hideIfIdle();
+            };
+
+            const startNavigation = (destination) => {
+                navigation = new URL(destination, document.baseURI);
+                navigation.hash = '';
+                show();
+                // Some browsers do not report failed requests through Resource Timing.
+                window.clearTimeout(timeout);
+                timeout = window.setTimeout(finishNavigation, 30000);
+            };
+
+            document.addEventListener('alpine:navigate', event => {
+                // Livewire forwards preventDefault() from its own cancelable event.
+                if (event.defaultPrevented) return;
+                startNavigation(event.detail.url);
+                const pending = navigation;
+                queueMicrotask(() => {
+                    if (event.defaultPrevented && navigation === pending) finishNavigation();
+                });
+            });
+            document.addEventListener('alpine:navigated', finishNavigation);
+            window.addEventListener('pageshow', finishNavigation);
+            window.addEventListener('beforeunload', event => {
+                window.setTimeout(() => {
+                    if (event.defaultPrevented) finishNavigation();
+                }, 0);
             });
 
-            document.addEventListener('click', (event) => {
+            // A failed SPA fetch does not emit alpine:navigated.
+            if (window.PerformanceObserver?.supportedEntryTypes?.includes('resource')) {
+                const observer = new PerformanceObserver(list => {
+                    for (const entry of list.getEntries()) {
+                        if (entry.initiatorType === 'fetch' && entry.name === navigation?.href && entry.responseStatus === 0) {
+                            finishNavigation();
+                        }
+                    }
+                });
+                observer.observe({ type: 'resource' });
+            }
+
+            document.addEventListener('click', event => {
                 const link = event.target.closest('a[href]');
-                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
+                if (!link || event.defaultPrevented || event.button !== 0 || link.target || link.hasAttribute('download')) return;
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
                 const destination = new URL(link.href, window.location.href);
-                if (destination.origin !== window.location.origin || destination.href === window.location.href) return;
+                if (destination.origin !== window.location.origin) return;
+                if (destination.pathname === window.location.pathname && destination.search === window.location.search) return;
 
-                navigationActive = true;
-                show();
-            }, true);
-
-            window.addEventListener('pageshow', () => {
-                navigationActive = false;
-                hideIfIdle();
+                // Let later handlers cancel ordinary links before showing the overlay.
+                window.setTimeout(() => {
+                    if (!event.defaultPrevented) startNavigation(destination);
+                }, 0);
             });
         }
 
@@ -83,25 +118,20 @@
             });
         };
 
-        document.addEventListener('livewire:init', () => {
-            window.Livewire.hook('commit', ({ component, commit, succeed, fail }) => {
-                const actionsExcluded = (commit.calls ?? []).some((call) => config.livewire.excludeActions.includes(call.method));
-                const pollingIgnored = config.livewire.ignorePolling && componentIsPolling(component.el);
+        const registerMessages = () => {
+            window.Livewire.interceptMessage(({ message, onFinish }) => {
+                const actionsExcluded = (message.payload.calls ?? []).some(call => config.livewire.excludeActions.includes(call.method));
+                const pollingIgnored = config.livewire.ignorePolling && componentIsPolling(message.component.el);
 
                 if (actionsExcluded || pollingIgnored) return;
 
                 begin();
-                let finished = false;
-                const finishOnce = () => {
-                    if (finished) return;
-                    finished = true;
-                    finish();
-                };
-
-                succeed(finishOnce);
-                fail(finishOnce);
+                onFinish(finish);
             });
-        }, { once: true });
+        };
+
+        if (window.Livewire) registerMessages();
+        else document.addEventListener('livewire:init', registerMessages, { once: true });
     };
 
     if (document.readyState === 'loading') {
