@@ -6,6 +6,6 @@ The [latest published release](https://github.com/ricardosnery/nloading/releases
 
 ## Reporting a vulnerability
 
-If **Report a vulnerability** is available on the [Security Advisories page](https://github.com/ricardosnery/nloading/security/advisories), use it to send a private report. Otherwise, open a [GitHub issue](https://github.com/ricardosnery/nloading/issues/new) asking the maintainer for a private contact. Keep vulnerability details out of the public issue.
+Use the [private vulnerability reporting form on GitHub](https://github.com/ricardosnery/nloading/security/advisories/new) to send your report. Keep vulnerability details out of public issues.
 
 In your private report, include the affected NLoading version, the relevant PHP, Laravel and Filament versions, and the expected impact. Please omit credentials and other sensitive data.
